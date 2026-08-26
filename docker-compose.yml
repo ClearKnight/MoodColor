@@ -1,0 +1,9 @@
+services:
+  moodcolor:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      TONGYI_API_KEY: ${TONGYI_API_KEY:-}
+    restart: unless-stopped
