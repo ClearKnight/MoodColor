@@ -3,12 +3,20 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Bookmark, Check, Copy, Download, Share2 } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Copy, Download, RefreshCw, Share2 } from 'lucide-react';
 import colorConvert from 'color-convert';
 import html2canvas from 'html2canvas';
 import { toast } from 'sonner';
 import { copyToClipboard } from '../lib/utils';
-import type { PaletteMode } from '../../src/lib/palette';
+import {
+    createLocalPalette,
+    PALETTE_STYLES,
+    PALETTE_USE_CASES,
+    PaletteMode,
+    PaletteStyle,
+    PaletteUseCase,
+    PaletteVariant,
+} from '../../src/lib/palette';
 import ExportModal from '../components/ui/ExportModal';
 import ShareImageCard from '../components/ui/ShareImageCard';
 import ShareModal from '../components/ui/ShareModal';
@@ -19,6 +27,9 @@ interface CurrentPalette {
     mood: string;
     colorCount: number;
     mode: PaletteMode;
+    useCase: PaletteUseCase;
+    style: PaletteStyle;
+    variant?: PaletteVariant;
     createdAt: string;
 }
 
@@ -27,6 +38,31 @@ interface SavedPalette extends CurrentPalette {
 }
 
 const isHex = (value: string) => /^#[0-9A-F]{6}$/i.test(value);
+
+const useCaseLabels: Record<PaletteUseCase, string> = {
+    ui: 'UI',
+    brand: 'Brand',
+    social: 'Social',
+};
+
+const styleLabels: Record<PaletteStyle, string> = {
+    calm: 'Calm',
+    bold: 'Bold',
+    warm: 'Warm',
+    minimal: 'Minimal',
+};
+
+const variantLabels: Record<PaletteVariant, string> = {
+    balanced: 'Balanced',
+    deeper: 'Deeper',
+    brighter: 'Brighter',
+};
+
+const applicationLabels: Record<PaletteUseCase, string[]> = {
+    ui: ['Background', 'Surface', 'Primary action'],
+    brand: ['Core identity', 'Supporting tone', 'Campaign accent'],
+    social: ['Canvas', 'Headline', 'Call to action'],
+};
 
 function textColorFor(hex: string) {
     const clean = hex.replace('#', '');
@@ -78,7 +114,11 @@ function ResultContent() {
             try {
                 const parsed = JSON.parse(stored) as CurrentPalette;
                 if (Array.isArray(parsed.colors) && parsed.colors.length >= 3 && parsed.colors.every(isHex)) {
-                    nextPalette = parsed;
+                    nextPalette = {
+                        ...parsed,
+                        useCase: PALETTE_USE_CASES.includes(parsed.useCase) ? parsed.useCase : 'ui',
+                        style: PALETTE_STYLES.includes(parsed.style) ? parsed.style : 'calm',
+                    };
                 }
             } catch {
                 sessionStorage.removeItem('moodcolor.currentPalette');
@@ -96,6 +136,8 @@ function ResultContent() {
                     explanation: searchParams.get('explanation')?.slice(0, 1200) || 'A balanced progression shaped around your original description.',
                     colorCount: legacyColors.length,
                     mode: 'local',
+                    useCase: 'ui',
+                    style: 'calm',
                     createdAt: new Date().toISOString(),
                 };
             }
@@ -132,7 +174,26 @@ function ResultContent() {
         );
     }
 
-    const { colors, mood, explanation, mode } = palette;
+    const { colors, mood, explanation, mode, useCase, style, variant } = palette;
+    const applicationColors = [colors[0], colors[Math.floor((colors.length - 1) / 2)], colors[colors.length - 1]];
+
+    const applyVariant = (nextVariant: PaletteVariant) => {
+        const nextDirection = createLocalPalette(mood, palette.colorCount, {
+            useCase,
+            style,
+            variant: nextVariant,
+        });
+        const updated: CurrentPalette = {
+            ...palette,
+            ...nextDirection,
+            mode: 'local',
+            variant: nextVariant,
+        };
+        setPalette(updated);
+        setIsSaved(false);
+        sessionStorage.setItem('moodcolor.currentPalette', JSON.stringify(updated));
+        toast.success(`${variantLabels[nextVariant]} direction ready`);
+    };
 
     const copyColor = async (color: string) => {
         const copied = await copyToClipboard(color);
@@ -221,7 +282,10 @@ function ResultContent() {
                 <section className="result">
                     <header className="result-header">
                         <div className="result-eyebrow">
-                            <span className={`generation-mode ${mode}`}>{mode === 'ai' ? 'AI generated' : 'Local studio'}</span>
+                            <span className={`generation-mode ${mode}`}>
+                                {variant ? 'Local direction' : mode === 'ai' ? 'AI generated' : 'Local studio'}
+                            </span>
+                            <span>{useCaseLabels[useCase]} · {styleLabels[style]}</span>
                             <span>{colors.length} colors</span>
                         </div>
                         <h1>Your Mood Palette</h1>
@@ -252,6 +316,60 @@ function ResultContent() {
                     <div className="color-meaning">
                         <p>{explanation}</p>
                     </div>
+
+                    <section className="direction-tools" aria-labelledby="apply-direction-title">
+                        <div className="direction-panel application-panel">
+                            <div className="direction-heading">
+                                <div>
+                                    <span className="section-kicker">Use the palette</span>
+                                    <h2 id="apply-direction-title">Apply this direction</h2>
+                                </div>
+                                <span className="direction-context">{useCaseLabels[useCase]} · {styleLabels[style]}</span>
+                            </div>
+                            <div className="application-roles">
+                                {applicationLabels[useCase].map((label, index) => (
+                                    <button
+                                        type="button"
+                                        className="application-role"
+                                        key={label}
+                                        onClick={() => void copyColor(applicationColors[index])}
+                                        aria-label={`Copy ${label} color ${applicationColors[index]}`}
+                                    >
+                                        <span className="role-swatch" style={{ backgroundColor: applicationColors[index] }} />
+                                        <span className="role-copy">
+                                            <strong>{label}</strong>
+                                            <span>{applicationColors[index]}</span>
+                                        </span>
+                                        {copiedColor === applicationColors[index] ? <Check size={16} /> : <Copy size={16} />}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="direction-panel variant-panel">
+                            <div className="direction-heading">
+                                <div>
+                                    <span className="section-kicker">Explore locally</span>
+                                    <h2>Try another direction</h2>
+                                </div>
+                                <RefreshCw size={18} aria-hidden="true" />
+                            </div>
+                            <div className="variant-options" role="group" aria-label="Palette direction">
+                                {(Object.keys(variantLabels) as PaletteVariant[]).map(option => (
+                                    <button
+                                        type="button"
+                                        className={`variant-option ${variant === option ? 'selected' : ''}`}
+                                        aria-pressed={variant === option}
+                                        key={option}
+                                        onClick={() => applyVariant(option)}
+                                    >
+                                        {variantLabels[option]}
+                                    </button>
+                                ))}
+                            </div>
+                            <p>Instant variations use the same mood and creative context without another AI request.</p>
+                        </div>
+                    </section>
 
                     <div className="actions" aria-label="Palette actions">
                         <button className={`action-btn action-btn-primary ${copiedAll ? 'copied' : ''}`} onClick={() => void copyAll()}>

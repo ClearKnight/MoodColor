@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Copy, ExternalLink, Palette, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { copyToClipboard } from '../lib/utils';
-import type { PaletteMode } from '../../src/lib/palette';
+import type { PaletteMode, PaletteStyle, PaletteUseCase, PaletteVariant } from '../../src/lib/palette';
 
 interface SavedPalette {
     id: number;
@@ -16,6 +16,9 @@ interface SavedPalette {
     createdAt: string;
     colorCount?: number;
     mode?: PaletteMode;
+    useCase?: PaletteUseCase;
+    style?: PaletteStyle;
+    variant?: PaletteVariant;
 }
 
 export default function MyPalettes() {
@@ -49,12 +52,22 @@ export default function MyPalettes() {
     };
 
     const open = (palette: SavedPalette) => {
+        const useCase = palette.useCase || 'ui';
+        const style = palette.style || 'calm';
         sessionStorage.setItem('moodcolor.currentPalette', JSON.stringify({
             ...palette,
             colorCount: palette.colorCount || palette.colors.length,
             mode: palette.mode || 'local',
+            useCase,
+            style,
         }));
         sessionStorage.setItem('moodcolor.draft', palette.mood);
+        sessionStorage.setItem('moodcolor.studio', JSON.stringify({
+            mood: palette.mood,
+            colorCount: palette.colorCount || palette.colors.length,
+            useCase,
+            style,
+        }));
         router.push('/result');
     };
 

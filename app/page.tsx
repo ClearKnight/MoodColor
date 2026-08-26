@@ -5,13 +5,31 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bookmark, Camera, Github, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { createLocalPalette, PaletteResponse } from '../src/lib/palette';
+import {
+    createLocalPalette,
+    PaletteResponse,
+    PaletteStyle,
+    PaletteUseCase,
+} from '../src/lib/palette';
 
 const examples = [
     'A quiet Sunday morning by the sea',
     'Neon energy after midnight',
     'Warm coffee on a rainy afternoon',
     '春天雨后的清新花园',
+];
+
+const useCases: Array<{ value: PaletteUseCase; label: string }> = [
+    { value: 'ui', label: 'UI' },
+    { value: 'brand', label: 'Brand' },
+    { value: 'social', label: 'Social' },
+];
+
+const styles: Array<{ value: PaletteStyle; label: string }> = [
+    { value: 'calm', label: 'Calm' },
+    { value: 'bold', label: 'Bold' },
+    { value: 'warm', label: 'Warm' },
+    { value: 'minimal', label: 'Minimal' },
 ];
 
 const dots = [
@@ -27,22 +45,45 @@ export default function Home() {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const [mood, setMood] = useState('');
     const [colorCount, setColorCount] = useState(5);
+    const [useCase, setUseCase] = useState<PaletteUseCase>('ui');
+    const [style, setStyle] = useState<PaletteStyle>('calm');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     const ambientColors = useMemo(
-        () => createLocalPalette(mood || 'soft creative daylight', 5).colors,
-        [mood],
+        () => createLocalPalette(mood || 'soft creative daylight', 5, { useCase, style }).colors,
+        [mood, style, useCase],
     );
 
     useEffect(() => {
-        const draft = sessionStorage.getItem('moodcolor.draft');
-        if (draft) setMood(draft);
+        const savedStudio = sessionStorage.getItem('moodcolor.studio');
+        if (savedStudio) {
+            try {
+                const parsed = JSON.parse(savedStudio) as {
+                    mood?: string;
+                    colorCount?: number;
+                    useCase?: PaletteUseCase;
+                    style?: PaletteStyle;
+                };
+                if (typeof parsed.mood === 'string') setMood(parsed.mood);
+                if (Number.isInteger(parsed.colorCount) && Number(parsed.colorCount) >= 3 && Number(parsed.colorCount) <= 8) {
+                    setColorCount(Number(parsed.colorCount));
+                }
+                if (useCases.some(option => option.value === parsed.useCase)) setUseCase(parsed.useCase!);
+                if (styles.some(option => option.value === parsed.style)) setStyle(parsed.style!);
+            } catch {
+                sessionStorage.removeItem('moodcolor.studio');
+            }
+        } else {
+            const legacyDraft = sessionStorage.getItem('moodcolor.draft');
+            if (legacyDraft) setMood(legacyDraft);
+        }
         textareaRef.current?.focus();
     }, []);
 
     useEffect(() => {
         sessionStorage.setItem('moodcolor.draft', mood);
+        sessionStorage.setItem('moodcolor.studio', JSON.stringify({ mood, colorCount, useCase, style }));
         const colors = mood.trim() ? ambientColors : ['#5D7DF5', '#FF6B8B', '#FFC75F'];
         document.body.style.backgroundImage = `linear-gradient(135deg, ${colors
             .map((color, index) => `${color}20 ${index * (100 / Math.max(1, colors.length - 1))}%`)
@@ -50,7 +91,7 @@ export default function Home() {
         return () => {
             document.body.style.backgroundImage = '';
         };
-    }, [ambientColors, mood]);
+    }, [ambientColors, colorCount, mood, style, useCase]);
 
     useEffect(() => {
         const textarea = textareaRef.current;
@@ -73,7 +114,7 @@ export default function Home() {
             const response = await fetch('/api/palette', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mood: cleanMood, colorCount }),
+                body: JSON.stringify({ mood: cleanMood, colorCount, useCase, style }),
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data?.error || 'Palette generation failed.');
@@ -174,6 +215,42 @@ export default function Home() {
                                     }}
                                     aria-describedby={error ? 'mood-error' : undefined}
                                 />
+                            </div>
+                            <div className="creative-context">
+                                <div className="context-row">
+                                    <span className="context-label" id="use-case-label">For</span>
+                                    <div className="context-chips" role="group" aria-labelledby="use-case-label">
+                                        {useCases.map(option => (
+                                            <button
+                                                type="button"
+                                                key={option.value}
+                                                className={`context-chip ${useCase === option.value ? 'selected' : ''}`}
+                                                aria-pressed={useCase === option.value}
+                                                onClick={() => setUseCase(option.value)}
+                                                disabled={isLoading}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="context-row">
+                                    <span className="context-label" id="style-label">Feel</span>
+                                    <div className="context-chips" role="group" aria-labelledby="style-label">
+                                        {styles.map(option => (
+                                            <button
+                                                type="button"
+                                                key={option.value}
+                                                className={`context-chip ${style === option.value ? 'selected' : ''}`}
+                                                aria-pressed={style === option.value}
+                                                onClick={() => setStyle(option.value)}
+                                                disabled={isLoading}
+                                            >
+                                                {option.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
                             </div>
                             <div className="input-footer">
                                 <label className="color-count-label" htmlFor="color-count">

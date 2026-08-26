@@ -2,17 +2,19 @@
 
 ## Generation path
 
-`POST /api/palette` accepts a mood string and a color count. The route rejects malformed JSON, moods outside 2-500 characters, non-integer counts, and counts outside 3-8.
+`POST /api/palette` accepts a mood string, color count, use case (`ui`, `brand`, or `social`), and style (`calm`, `bold`, `warm`, or `minimal`). The route rejects malformed JSON, moods outside 2-500 characters, non-integer counts, counts outside 3-8, and unsupported context values.
 
-When `TONGYI_API_KEY` exists, `TongYiService` asks Qwen for strict JSON. The provider response is accepted only when it contains exactly the requested number of six-digit HEX colors and a non-empty explanation. The call has a 20-second timeout and one retry.
+When `TONGYI_API_KEY` exists, `TongYiService` includes the selected use case and style in its Qwen prompt and asks for strict JSON. The provider response is accepted only when it contains exactly the requested number of six-digit HEX colors and a non-empty explanation. The call has a 20-second timeout and one retry.
 
-When no key exists, or the provider path fails, `LocalPaletteService` creates a deterministic result. The same input and count always produce the same palette. Keyword profiles select a base hue and a stable hash introduces controlled variation.
+When no key exists, or the provider path fails, `LocalPaletteService` creates a deterministic result. The same mood, count, use case, style, and variant always produce the same palette. Keyword profiles select a base hue; use cases adjust hue spread and contrast; styles adjust saturation and lightness; balanced, deeper, and brighter variants provide instant local alternatives.
 
 ## Client state
 
 - `sessionStorage`: current generation and editable draft; avoids sensitive or very long result URLs.
 - `localStorage`: optional saved-palette collection; no account or backend is needed.
 - component state: copy, save, modal, loading, and error feedback.
+
+Local variants update the current session result, so every downstream action uses the visible palette without issuing another provider request.
 
 Legacy result URLs remain readable for backward compatibility, but new generations never put mood text into the URL.
 
